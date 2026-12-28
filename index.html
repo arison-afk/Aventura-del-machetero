@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Aventuras del Machetero: Edición Caribe</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <meta name="theme-color" content="#002D62" />
+  <style>
+    :root {
+      --azul: #002D62;
+      --rojo: #CE1126;
+      --oro: #FFD100;
+      --turquesa: #00B4D8;
+      --panel: rgba(7, 22, 46, 0.88);
+      --borde: rgba(255, 209, 0, 0.45);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: #041024; overflow: hidden;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: #fff;
+    }
+    #gameWrap {
+      position: relative; width: 100vw; height: 100vh;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 20%, #0d3b75, #041024 75%);
+    }
+    canvas {
+      width: 100%; height: 100%; max-width: 1280px; max-height: 720px;
+      aspect-ratio: 16 / 9; display: block;
+      border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,0.65);
+      border: 2px solid var(--borde);
+      background: #09254d;
+    }
+    /* HUD superior */
+    .hud {
+      position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      width: min(1240px, 96vw); display: flex; justify-content: space-between;
+      align-items: center; gap: 10px; pointer-events: none; z-index: 10;
+    }
+    .hud-group { display: flex; gap: 8px; flex-wrap: wrap; pointer-events: auto; }
+    .pill {
+      background: var(--panel); border: 1px solid var(--borde);
+      backdrop-filter: blur(8px); padding: 6px 12px; border-radius: 999px;
+      font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+    }
+    .btn {
+      background: linear-gradient(180deg, #1b4f91, #0b2952);
+      color: #fff; border: 1px solid var(--borde); border-radius: 12px;
+      padding: 8px 14px; font-weight: 800; font-size: 13px; cursor: pointer;
+      transition: transform .12s, filter .15s; box-shadow: 0 6px 16px rgba(0,0,0,.35);
+    }
+    .btn:hover { filter: brightness(1.12); transform: translateY(-1px); }
+    .btn:active { transform: scale(0.96); }
+    .btn-oro {
+      background: linear-gradient(180deg, #ffe047, #e09f00);
+      color: #131826; border-color: #fff3a1;
+    }
+    .btn-rojo {
+      background: linear-gradient(180deg, #ef233c, #9b0c1e);
+      border-color: #ff9aa6;
+    }
+    /* Overlays de menú / pausa / niveles */
+    .overlay {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: rgba(3, 11, 26, 0.72); backdrop-filter: blur(7px); z-index: 20;
+      padding: 16px;
+    }
+    .overlay.hidden { display: none; }
+    .card {
+      width: min(760px, 95vw); max-height: 90vh; overflow-y: auto;
+      background: linear-gradient(160deg, rgba(11,34,68,0.96), rgba(5,16,35,0.98));
+      border: 2px solid var(--borde); border-radius: 22px; padding: 24px;
+      box-shadow: 0 24px 70px rgba(0,0,0,0.7);
+    }
+    .title-row { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+    .title-row img {
+      width: 74px; height: 74px; border-radius: 18px;
+      border: 2px solid var(--oro); box-shadow: 0 8px 24px rgba(0,0,0,.45);
+    }
+    h1 { margin: 0; font-size: clamp(22px, 3.6vw, 34px); letter-spacing: .4px; color: var(--oro); }
+    .sub { margin: 4px 0 0; color: #cfe2ff; font-size: 14px; }
+    .menu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 16px 0; }
+    .levels-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
+    .lvl-btn {
+      padding: 10px 6px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.06); color: #fff; font-weight: 800; cursor: pointer;
+    }
+    .lvl-btn.unlocked { border-color: var(--oro); background: rgba(255,209,0,0.14); }
+    .lvl-btn.active { background: var(--oro); color: #0b1628; }
+    .power-bar {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px;
+    }
+    .power-chip {
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 14px; padding: 10px; font-size: 12px;
+    }
+    .power-chip strong { color: var(--oro); display: block; margin-bottom: 3px; }
+    /* Controles táctiles */
+    .touch-layer {
+      position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+      width: min(1240px, 96vw); display: flex; justify-content: space-between;
+      align-items: flex-end; pointer-events: none; z-index: 12;
+    }
+    .touch-pad { display: flex; gap: 10px; pointer-events: auto; }
+    .tbtn {
+      width: 58px; height: 58px; border-radius: 18px;
+      background: rgba(8, 25, 54, 0.72); border: 1.5px solid rgba(255,209,0,0.55);
+      color: #fff; font-size: 18px; font-weight: 900; cursor: pointer;
+      backdrop-filter: blur(5px);
+    }
+    .tbtn.power { width: 52px; height: 52px; font-size: 12px; border-color: #38e8ff; }
+    @media (min-width: 980px) and (pointer: fine) {
+      .touch-layer { opacity: 0.35; }
+      .touch-layer:hover { opacity: 0.9; }
+    }
+  </style>
+</head>
+<body>
+  <div id="gameWrap">
+    <canvas id="game" width="1280" height="720"></canvas>
+
+    <div class="hud">
+      <div class="hud-group">
+        <div class="pill" id="hudLvl">🌴 Nivel 1/15</div>
+        <div class="pill" id="hudHp">❤️ 100</div>
+        <div class="pill" id="hudCoins">🪙 0</div>
+        <div class="pill" id="hudAmmo">🔫 12</div>
+      </div>
+      <div class="hud-group">
+        <button class="btn" id="btnMusic">🎵 Música: ON</button>
+        <button class="btn" id="btnFull">⛶ Pantalla</button>
+        <button class="btn" id="btnPause">⏸ Pausa</button>
+      </div>
+    </div>
+
+    <div class="touch-layer">
+      <div class="touch-pad">
+        <button class="tbtn" data-key="left">◀</button>
+        <button class="tbtn" data-key="right">▶</button>
+        <button class="tbtn" data-key="jump">⤒</button>
+      </div>
+      <div class="touch-pad">
+        <button class="tbtn power" data-key="slash">⚔️</button>
+        <button class="tbtn power" data-key="shoot">🔫</button>
+        <button class="tbtn power" data-key="dash">⚡</button>
+        <button class="tbtn power" data-key="shield">🛡️</button>
+        <button class="tbtn power" data-key="wave">🌊</button>
+      </div>
+    </div>
+
+    <!-- Menú Principal -->
+    <div class="overlay" id="menuOverlay">
+      <div class="card">
+        <div class="title-row">
+          <img src="./icon-192.png" alt="Icono Machetero" />
+          <div>
+            <h1>Aventuras del Machetero</h1>
+            <p class="sub">Edición Caribe • 15 niveles, poderes especiales, música sintética y gráficos mejorados</p>
+          </div>
+        </div>
+        <div class="menu-grid">
+          <button class="btn btn-oro" id="btnPlay">▶ Jugar ahora</button>
+          <button class="btn" id="btnToggleLevels">🗺️ Seleccionar nivel</button>
+          <button class="btn" id="btnMenuMusic">🎵 Música: ON</button>
+          <button class="btn" id="btnMenuFull">⛶ Pantalla completa</button>
+        </div>
+        <div class="power-bar">
+          <div class="power-chip"><strong>⚡ Dash Caribeño (Shift / E)</strong>Impulso rápido con invulnerabilidad breve.</div>
+          <div class="power-chip"><strong>🛡️ Escudo Duarte (Q)</strong>Bloquea daño y rebota proyectiles unos segundos.</div>
+          <div class="power-chip"><strong>🌊 Tajo Huracán (R)</strong>Onda expansiva con el machete que limpia enemigos.</div>
+        </div>
+        <div id="levelsBox" class="hidden">
+          <div class="levels-grid" id="levelsGrid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pausa -->
+    <div class="overlay hidden" id="pauseOverlay">
+      <div class="card" style="text-align:center; max-width:460px;">
+        <h1>Juego en pausa</h1>
+        <p class="sub">Tu progreso se guarda automáticamente en localStorage.</p>
+        <div class="menu-grid" style="margin-top:18px;">
+          <button class="btn btn-oro" id="btnResume">▶ Continuar</button>
+          <button class="btn" id="btnRestart">↻ Reiniciar nivel</button>
+          <button class="btn btn-rojo" id="btnToMenu">🏠 Menú principal</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+
+    const SAVE_KEY = 'machetero_caribe_save_v2';
+    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+    const state = {
+      mode: 'menu', // menu | play | pause | victory | gameover
+      level: 1,
+      maxLevel: 15,
+      unlocked: saved.unlocked || 1,
+      coins: saved.coins || 0,
+      musicOn: saved.musicOn !== undefined ? saved.musicOn : true,
+      screenShake: 0,
+      time: 0,
+      particles: [],
+      bullets: [],
+      enemyBullets: [],
+      waves: []
+    };
+
+    // Audio WebAudio (Merengue/Caribe synth loop + SFX)
+    let audioCtx = null, musicTimer = null, stepIdx = 0;
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playTone(freq, dur, type='triangle', gainVal=0.07, slide=0) {
+      if (!state.musicOn || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), now + dur);
+      g.gain.setValueAtTime(gainVal, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + dur);
+    }
+    function startMusic() {
+      stopMusic();
+      if (!state.musicOn) return;
+      ensureAudio();
+      const bass = [130.81, 130.81, 196.00, 174.61, 146.83, 146.83, 220.00, 196.00];
+      const lead = [523.25, 0, 659.25, 783.99, 659.25, 587.33, 523.25, 0];
+      musicTimer = setInterval(() => {
+        if (!state.musicOn || state.mode !== 'play') return;
+        const b = bass[stepIdx % bass.length];
+        const l = lead[stepIdx % lead.length];
+        playTone(b, 0.16, 'triangle', 0.045);
+        if (l) playTone(l, 0.14, 'square', 0.022);
+        if (stepIdx % 2 === 0) playTone(95, 0.05, 'sine', 0.03, -45);
+        stepIdx++;
+      }, 210);
+    }
+    function stopMusic() {
+      if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+    }
+
+    // Jugador
+    const player = {
+      x: 120, y: 460, w: 44, h: 64, vx: 0, vy: 0,
+      facing: 1, hp: 100, maxHp: 100, ammo: 12,
+      jumps: 0, maxJumps: 2, onGround: false,
+      slashTimer: 0, shootCd: 0,
+      dashCd: 0, dashTimer: 0,
+      shieldTimer: 0, shieldCd: 0,
+      waveCd: 0, invuln: 0
+    };
+
+    // Nivel procedural de 15 etapas
+    let platforms = [], coins = [], enemies = [], goal = { x: 2350, y: 440, w: 48, h: 120 }, worldW = 2500;
+    function buildLevel(lvl) {
+      worldW = 2200 + lvl * 140;
+      platforms = [
+        { x: 0, y: 560, w: 720, h: 160, type: 'ground' },
+        { x: 820, y: 560, w: 680, h: 160, type: 'ground' },
+        { x: 1600, y: 560, w: worldW - 1600, h: 160, type: 'ground' },
+        { x: 340, y: 430, w: 190, h: 24, type: 'wood' },
+        { x: 640, y: 350, w: 200, h: 24, type: 'wood' },
+        { x: 1060, y: 410, w: 220, h: 24, type: 'wood' },
+        { x: 1420, y: 330, w: 210, h: 24, type: 'wood' },
+        { x: 1920, y: 420, w: 220, h: 24, type: 'wood' }
+      ];
+      coins = [];
+      for (let i = 0; i < 10 + lvl; i++) {
+        coins.push({ x: 260 + i * 185, y: 310 + ((i % 3) * 65), r: 13, taken: false });
+      }
+      enemies = [];
+      const count = 4 + Math.min(10, Math.floor(lvl * 0.8));
+      for (let i = 0; i < count; i++) {
+        const ex = 560 + i * ((worldW - 900) / count);
+        enemies.push({
+          x: ex, y: 512, w: 42, h: 48, vx: (i % 2 ? 1 : -1) * (1.2 + lvl * 0.12),
+          minX: ex - 130, maxX: ex + 130, hp: 30 + lvl * 6, shootTimer: 90 + i * 25
+        });
+      }
+      goal = { x: worldW - 140, y: 440, w: 46, h: 120 };
+      player.x = 110; player.y = 460; player.vx = 0; player.vy = 0;
+      player.hp = player.maxHp; player.ammo = Math.max(player.ammo, 12);
+      state.bullets = []; state.enemyBullets = []; state.waves = [];
+    }
+
+    function saveProgress() {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        unlocked: state.unlocked, coins: state.coins, musicOn: state.musicOn
+      }));
+    }
+
+    // Input
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (state.mode !== 'play') return;
+      if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') doJump();
+      if (e.code === 'KeyJ' || e.code === 'KeyZ') doSlash();
+      if (e.code === 'KeyK' || e.code === 'KeyX') doShoot();
+      if (e.code === 'ShiftLeft' || e.code === 'KeyE') doDash();
+      if (e.code === 'KeyQ') doShield();
+      if (e.code === 'KeyR') doWave();
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    document.querySelectorAll('.tbtn').forEach(btn => {
+      const k = btn.dataset.key;
+      const onDown = (ev) => {
+        ev.preventDefault(); ensureAudio();
+        if (k === 'left') keys['ArrowLeft'] = true;
+        if (k === 'right') keys['ArrowRight'] = true;
+        if (k === 'jump') doJump();
+        if (k === 'slash') doSlash();
+        if (k === 'shoot') doShoot();
+        if (k === 'dash') doDash();
+        if (k === 'shield') doShield();
+        if (k === 'wave') doWave();
+      };
+      const onUp = () => {
+        if (k === 'left') keys['ArrowLeft'] = false;
+        if (k === 'right') keys['ArrowRight'] = false;
+      };
+      btn.addEventListener('pointerdown', onDown);
+      btn.addEventListener('pointerup', onUp);
+      btn.addEventListener('pointercancel', onUp);
+      btn.addEventListener('pointerleave', onUp);
+    });
+
+    function spawnParticles(x, y, color, n=10) {
+      for (let i = 0; i < n; i++) {
+        state.particles.push({
+          x, y, vx: (Math.random()-0.5)*7, vy: (Math.random()-0.7)*7,
+          life: 24 + Math.random()*16, color
+        });
+      }
+    }
+    function doJump() {
+      if (player.jumps < player.maxJumps) {
+        player.vy = -13.2; player.jumps++; player.onGround = false;
+        playTone(340, 0.12, 'triangle', 0.08, 220);
+        spawnParticles(player.x + player.w/2, player.y + player.h, '#ffe066', 7);
+      }
+    }
+    function doSlash() {
+      if (player.slashTimer > 0) return;
+      player.slashTimer = 14;
+      playTone(620, 0.09, 'sawtooth', 0.07, -340);
+      const sx = player.facing === 1 ? player.x + player.w : player.x - 66;
+      enemies.forEach(en => {
+        if (en.hp > 0 && en.x + en.w > sx && en.x < sx + 66 && Math.abs(en.y - player.y) < 70) {
+          en.hp -= 28; spawnParticles(en.x + en.w/2, en.y + 20, '#ffd100', 9);
+        }
+      });
+    }
+    function doShoot() {
+      if (player.shootCd > 0 || player.ammo <= 0) return;
+      player.ammo--; player.shootCd = 16;
+      playTone(880, 0.08, 'square', 0.06, -500);
+      state.bullets.push({
+        x: player.x + (player.facing === 1 ? player.w : 0),
+        y: player.y + 28, vx: player.facing * 14, dmg: 22, life: 70
+      });
+    }
+    function doDash() {
+      if (player.dashCd > 0) return;
+      player.dashTimer = 12; player.dashCd = 65; player.invuln = Math.max(player.invuln, 18);
+      player.vx = player.facing * 17;
+      playTone(480, 0.14, 'sine', 0.09, 420);
+      spawnParticles(player.x + player.w/2, player.y + 30, '#38e8ff', 14);
+    }
+    function doShield() {
+      if (player.shieldCd > 0) return;
+      player.shieldTimer = 180; player.shieldCd = 360;
+      playTone(280, 0.25, 'triangle', 0.09, 180);
+    }
+    function doWave() {
+      if (player.waveCd > 0) return;
+      player.waveCd = 280; state.screenShake = 10;
+      playTone(180, 0.35, 'sawtooth', 0.1, 260);
+      state.waves.push({ x: player.x + player.w/2, y: player.y + 32, dir: player.facing, r: 24, life: 28 });
+      enemies.forEach(en => {
+        if (en.hp > 0 && Math.abs(en.x - player.x) < 250) {
+          en.hp -= 45; spawnParticles(en.x + 20, en.y + 20, '#00e5ff', 12);
+        }
+      });
+    }
+
+    let camX = 0;
+    function update() {
+      state.time++;
+      if (state.mode !== 'play') return;
+
+      if (player.dashTimer > 0) player.dashTimer--;
+      else {
+        const move = (keys['ArrowRight'] || keys['KeyD'] ? 1 : 0) - (keys['ArrowLeft'] || keys['KeyA'] ? 1 : 0);
+        if (move !== 0) player.facing = move;
+        player.vx = move * 6.2;
+      }
+      player.vy += 0.62;
+      player.x += player.vx; player.y += player.vy;
+      player.x = Math.max(0, Math.min(worldW - player.w, player.x));
+
+      player.onGround = false;
+      for (const p of platforms) {
+        if (player.vy >= 0 && player.x + player.w > p.x && player.x < p.x + p.w &&
+            player.y + player.h >= p.y && player.y + player.h <= p.y + p.h + player.vy + 6) {
+          player.y = p.y - player.h; player.vy = 0; player.jumps = 0; player.onGround = true;
+        }
+      }
+      if (player.y > H + 120) {
+        player.hp = 0;
+      }
+
+      if (player.slashTimer > 0) player.slashTimer--;
+      if (player.shootCd > 0) player.shootCd--;
+      if (player.dashCd > 0) player.dashCd--;
+      if (player.shieldTimer > 0) player.shieldTimer--;
+      if (player.shieldCd > 0) player.shieldCd--;
+      if (player.waveCd > 0) player.waveCd--;
+      if (player.invuln > 0) player.invuln--;
+
+      // Monedas
+      coins.forEach(c => {
+        if (!c.taken && Math.hypot((player.x+player.w/2)-c.x, (player.y+player.h/2)-c.y) < c.r + 26) {
+          c.taken = true; state.coins++; player.ammo = Math.min(30, player.ammo + 2);
+          playTone(980, 0.09, 'sine', 0.07, 260);
+          spawnParticles(c.x, c.y, '#ffd100', 8);
+        }
+      });
+
+      // Balas jugador
+      state.bullets.forEach(b => {
+        b.x += b.vx; b.life--;
+        enemies.forEach(en => {
+          if (en.hp > 0 && b.life > 0 && b.x > en.x && b.x < en.x + en.w && b.y > en.y && b.y < en.y + en.h) {
+            en.hp -= b.dmg; b.life = 0; spawnParticles(b.x, b.y, '#ff9f1c', 6);
+          }
+        });
+      });
+      state.bullets = state.bullets.filter(b => b.life > 0);
+
+      // Enemigos
+      enemies.forEach(en => {
+        if (en.hp <= 0) return;
+        en.x += en.vx;
+        if (en.x < en.minX || en.x > en.maxX) en.vx *= -1;
+        en.shootTimer--;
+        if (en.shootTimer <= 0 && Math.abs(en.x - player.x) < 620) {
+          en.shootTimer = 135;
+          const dir = player.x < en.x ? -1 : 1;
+          state.enemyBullets.push({ x: en.x + 20, y: en.y + 22, vx: dir * 5.2, life: 110 });
+        }
+        if (player.invuln === 0 && player.shieldTimer === 0 &&
+            player.x < en.x + en.w && player.x + player.w > en.x &&
+            player.y < en.y + en.h && player.y + player.h > en.y) {
+          player.hp -= 14; player.invuln = 45; state.screenShake = 8;
+          playTone(150, 0.18, 'sawtooth', 0.09, -60);
+        }
+      });
+
+      // Balas enemigas
+      state.enemyBullets.forEach(eb => {
+        eb.x += eb.vx; eb.life--;
+        if (eb.life > 0 && eb.x > player.x && eb.x < player.x + player.w && eb.y > player.y && eb.y < player.y + player.h) {
+          eb.life = 0;
+          if (player.shieldTimer > 0) {
+            state.bullets.push({ x: eb.x, y: eb.y, vx: -eb.vx * 1.4, dmg: 25, life: 60 });
+            playTone(760, 0.09, 'triangle', 0.07, 200);
+          } else if (player.invuln === 0) {
+            player.hp -= 10; player.invuln = 35; state.screenShake = 6;
+          }
+        }
+      });
+      state.enemyBullets = state.enemyBullets.filter(eb => eb.life > 0);
+
+      state.waves.forEach(w => { w.r += 14; w.life--; });
+      state.waves = state.waves.filter(w => w.life > 0);
+
+      state.particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.25; p.life--; });
+      state.particles = state.particles.filter(p => p.life > 0);
+
+      // Meta
+      if (player.x + player.w > goal.x && player.y + player.h > goal.y) {
+        if (state.level < state.maxLevel) {
+          state.level++;
+          state.unlocked = Math.max(state.unlocked, state.level);
+          saveProgress(); renderLevels();
+          buildLevel(state.level);
+        } else {
+          state.mode = 'victory';
+          alert('¡Felicidades! Completaste los 15 niveles de Aventuras del Machetero.');
+          showMenu();
+        }
+      }
+
+      if (player.hp <= 0) {
+        buildLevel(state.level);
+        playTone(130, 0.35, 'sawtooth', 0.1, -80);
+      }
+
+      camX += ((player.x - W * 0.35) - camX) * 0.1;
+      camX = Math.max(0, Math.min(worldW - W, camX));
+      if (state.screenShake > 0) state.screenShake *= 0.85;
+
+      // HUD
+      document.getElementById('hudLvl').textContent = `🌴 Nivel ${state.level}/${state.maxLevel}`;
+      document.getElementById('hudHp').textContent = `❤️ ${Math.max(0, Math.ceil(player.hp))}`;
+      document.getElementById('hudCoins').textContent = `🪙 ${state.coins}`;
+      document.getElementById('hudAmmo').textContent = `🔫 ${player.ammo}`;
+    }
+
+    function draw() {
+      ctx.save();
+      if (state.screenShake > 0.5) {
+        ctx.translate((Math.random()-0.5)*state.screenShake, (Math.random()-0.5)*state.screenShake);
+      }
+      // Cielo caribeño con degradado y sol
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#003b82');
+      sky.addColorStop(0.55, '#0088cc');
+      sky.addColorStop(1, '#48cae4');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+
+      // Sol
+      ctx.fillStyle = 'rgba(255, 224, 102, 0.9)';
+      ctx.beginPath(); ctx.arc(W - 180, 120, 56, 0, Math.PI*2); ctx.fill();
+
+      // Montañas parallax
+      ctx.fillStyle = '#0b525b';
+      for (let i = -1; i < 6; i++) {
+        const mx = i * 340 - (camX * 0.25) % 340;
+        ctx.beginPath(); ctx.moveTo(mx, 560); ctx.lineTo(mx+170, 320); ctx.lineTo(mx+340, 560); ctx.fill();
+      }
+
+      ctx.translate(-camX, 0);
+
+      // Plataformas
+      for (const p of platforms) {
+        ctx.fillStyle = p.type === 'ground' ? '#1b4332' : '#7f4f24';
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.fillStyle = p.type === 'ground' ? '#40916c' : '#b07d4f';
+        ctx.fillRect(p.x, p.y, p.w, 12);
+      }
+
+      // Bandera dominicana en meta
+      ctx.fillStyle = '#e5e5e5'; ctx.fillRect(goal.x, goal.y, 8, goal.h);
+      ctx.fillStyle = '#002D62'; ctx.fillRect(goal.x+8, goal.y, 38, 22);
+      ctx.fillStyle = '#CE1126'; ctx.fillRect(goal.x+8, goal.y+22, 38, 22);
+      ctx.fillStyle = '#fff'; ctx.fillRect(goal.x+23, goal.y, 10, 44);
+
+      // Monedas
+      coins.forEach(c => {
+        if (c.taken) return;
+        const bob = Math.sin(state.time * 0.08 + c.x) * 4;
+        ctx.fillStyle = '#ffd100';
+        ctx.beginPath(); ctx.arc(c.x, c.y + bob, c.r, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#fff3a1'; ctx.lineWidth = 2; ctx.stroke();
+      });
+
+      // Enemigos
+      enemies.forEach(en => {
+        if (en.hp <= 0) return;
+        ctx.fillStyle = '#9b2226';
+        ctx.fillRect(en.x, en.y, en.w, en.h);
+        ctx.fillStyle = '#ffd166';
+        ctx.fillRect(en.x + 8, en.y + 10, 8, 8); ctx.fillRect(en.x + 26, en.y + 10, 8, 8);
+      });
+
+      // Jugador (Machetero con sombrero y pañuelo)
+      ctx.fillStyle = '#f4a261'; ctx.fillRect(player.x+6, player.y+12, player.w-12, 22);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(player.x+4, player.y+32, player.w-8, 20);
+      ctx.fillStyle = '#CE1126'; ctx.fillRect(player.x+12, player.y+32, player.w-24, 7);
+      ctx.fillStyle = '#002D62'; ctx.fillRect(player.x+6, player.y+50, player.w-12, 14);
+      // Sombrero
+      ctx.fillStyle = '#e9c46a'; ctx.fillRect(player.x-4, player.y+4, player.w+8, 10);
+      // Machete
+      ctx.fillStyle = '#dce7f3';
+      const mx = player.facing === 1 ? player.x + player.w : player.x - 24;
+      ctx.fillRect(mx, player.y + 26, 24, 7);
+
+      // Arco de machete
+      if (player.slashTimer > 0) {
+        ctx.strokeStyle = '#ffd100'; ctx.lineWidth = 6;
+        ctx.beginPath();
+        const cx = player.x + player.w/2 + player.facing * 26;
+        ctx.arc(cx, player.y + 32, 34, -0.8, 0.8);
+        ctx.stroke();
+      }
+      // Escudo
+      if (player.shieldTimer > 0) {
+        ctx.strokeStyle = '#38e8ff'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(player.x + player.w/2, player.y + player.h/2, 42, 0, Math.PI*2); ctx.stroke();
+      }
+      // Onda
+      state.waves.forEach(w => {
+        ctx.strokeStyle = `rgba(0,229,255,${w.life/28})`; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, Math.PI*2); ctx.stroke();
+      });
+
+      // Balas
+      ctx.fillStyle = '#ffe066';
+      state.bullets.forEach(b => ctx.fillRect(b.x-6, b.y-3, 14, 6));
+      ctx.fillStyle = '#ff4d6d';
+      state.enemyBullets.forEach(eb => {
+        ctx.beginPath(); ctx.arc(eb.x, eb.y, 7, 0, Math.PI*2); ctx.fill();
+      });
+
+      // Partículas
+      state.particles.forEach(p => {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 6, 6);
+      });
+
+      ctx.restore();
+    }
+
+    function loop() { update(); draw(); requestAnimationFrame(loop); }
+
+    // UI y Pantalla Completa
+    const menuOverlay = document.getElementById('menuOverlay');
+    const pauseOverlay = document.getElementById('pauseOverlay');
+    function syncMusicLabels() {
+      const txt = `🎵 Música: ${state.musicOn ? 'ON' : 'OFF'}`;
+      document.getElementById('btnMusic').textContent = txt;
+      document.getElementById('btnMenuMusic').textContent = txt;
+    }
+    function toggleMusic() {
+      state.musicOn = !state.musicOn; saveProgress(); syncMusicLabels();
+      if (state.musicOn && state.mode === 'play') startMusic(); else stopMusic();
+    }
+    async function toggleFullscreen() {
+      try {
+        if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+        else await document.exitFullscreen();
+      } catch (_) {}
+    }
+    function showMenu() {
+      state.mode = 'menu'; stopMusic();
+      menuOverlay.classList.remove('hidden'); pauseOverlay.classList.add('hidden');
+    }
+    function startGame(lvl = state.level) {
+      ensureAudio(); state.level = lvl; buildLevel(lvl);
+      state.mode = 'play'; menuOverlay.classList.add('hidden'); pauseOverlay.classList.add('hidden');
+      startMusic();
+    }
+    function renderLevels() {
+      const grid = document.getElementById('levelsGrid'); grid.innerHTML = '';
+      for (let i = 1; i <= state.maxLevel; i++) {
+        const b = document.createElement('button');
+        const ok = i <= state.unlocked;
+        b.className = `lvl-btn ${ok ? 'unlocked' : ''} ${i === state.level ? 'active' : ''}`;
+        b.textContent = ok ? `N${i}` : `🔒${i}`;
+        b.disabled = !ok;
+        b.onclick = () => startGame(i);
+        grid.appendChild(b);
+      }
+    }
+
+    document.getElementById('btnPlay').onclick = () => startGame(state.level);
+    document.getElementById('btnToggleLevels').onclick = () => document.getElementById('levelsBox').classList.toggle('hidden');
+    document.getElementById('btnResume').onclick = () => { state.mode = 'play'; pauseOverlay.classList.add('hidden'); startMusic(); };
+    document.getElementById('btnRestart').onclick = () => startGame(state.level);
+    document.getElementById('btnToMenu').onclick = showMenu;
+    document.getElementById('btnPause').onclick = () => {
+      if (state.mode === 'play') { state.mode = 'pause'; stopMusic(); pauseOverlay.classList.remove('hidden'); }
+    };
+    document.getElementById('btnMusic').onclick = toggleMusic;
+    document.getElementById('btnMenuMusic').onclick = toggleMusic;
+    document.getElementById('btnFull').onclick = toggleFullscreen;
+    document.getElementById('btnMenuFull').onclick = toggleFullscreen;
+
+    // Service Worker register if available
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+    }
+
+    renderLevels(); syncMusicLabels(); buildLevel(1); loop();
+  })();
+  </script>
+</body>
+</html>
